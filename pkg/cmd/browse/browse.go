@@ -249,6 +249,18 @@ func parseSection(baseRepo ghrepo.Interface, opts *BrowseOptions) (string, error
 		if opts.SelectorArg == "" {
 			return "", nil
 		}
+
+		if strings.HasPrefix(opts.SelectorArg, "#") {
+			return fmt.Sprintf("issues/%s", strings.TrimPrefix(opts.SelectorArg, "#")), nil
+		}
+
+		if isNumber(opts.SelectorArg) && isCommit(opts.SelectorArg) {
+			if exists, _ := opts.GitClient.CommitExists(opts.SelectorArg); exists {
+				return fmt.Sprintf("commit/%s", opts.SelectorArg), nil
+			}
+			return fmt.Sprintf("issues/%s", opts.SelectorArg), nil
+		}
+
 		if isNumber(opts.SelectorArg) {
 			return fmt.Sprintf("issues/%s", strings.TrimPrefix(opts.SelectorArg, "#")), nil
 		}
@@ -357,6 +369,7 @@ func isCommit(arg string) bool {
 // gitClient is used to implement functions that can be performed on both local and remote git repositories
 type gitClient interface {
 	LastCommit() (*git.Commit, error)
+	CommitExists(string) (bool, error)
 }
 
 type localGitClient struct {
@@ -370,6 +383,14 @@ type remoteGitClient struct {
 
 func (gc *localGitClient) LastCommit() (*git.Commit, error) {
 	return gc.client.LastCommit(context.Background())
+}
+
+func (gc *localGitClient) CommitExists(sha string) (bool, error) {
+	_, err := gc.client.Command(context.Background(), "rev-parse", "--verify", sha+"^{commit}")
+	if err != nil {
+		return false, nil
+	}
+	return true, nil
 }
 
 func (gc *remoteGitClient) LastCommit() (*git.Commit, error) {
@@ -386,4 +407,16 @@ func (gc *remoteGitClient) LastCommit() (*git.Commit, error) {
 		return nil, err
 	}
 	return &git.Commit{Sha: commit.OID}, nil
+}
+
+func (gc *remoteGitClient) CommitExists(sha string) (bool, error) {
+	httpClient, err := gc.httpClient()
+	if err != nil {
+		return false, err
+	}
+	repo, err := gc.repo()
+	if err != nil {
+		return false, err
+	}
+	return api.RepoCommitExists(api.NewClientFromHTTP(httpClient), repo, sha)
 }

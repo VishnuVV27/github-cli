@@ -273,6 +273,14 @@ func (gc *testGitClient) LastCommit() (*git.Commit, error) {
 	return &git.Commit{Sha: "6f1a2405cace1633d89a79c74c65f22fe78f9659"}, nil
 }
 
+func (gc *testGitClient) CommitExists(sha string) (bool, error) {
+	// Simple stub logic for testing
+	if sha == "309628980" {
+		return true, nil
+	}
+	return false, nil
+}
+
 func Test_runBrowse(t *testing.T) {
 	s := string(os.PathSeparator)
 	t.Setenv("GIT_DIR", "../../../git/fixtures/simple.git")
@@ -603,9 +611,40 @@ func Test_runBrowse(t *testing.T) {
 			name: "short commit hash in selector arg",
 			opts: BrowseOptions{
 				SelectorArg: "6e3689d5",
+				GitClient:   &testGitClient{},
 			},
 			baseRepo:    ghrepo.New("bchadwic", "test"),
 			expectedURL: "https://github.com/bchadwic/test/commit/6e3689d5",
+			wantsErr:    false,
+		},
+		{
+			name: "ambiguous decimal only hash which IS a valid commit",
+			opts: BrowseOptions{
+				SelectorArg: "309628980",
+				GitClient:   &testGitClient{},
+			},
+			baseRepo:    ghrepo.New("bchadwic", "test"),
+			expectedURL: "https://github.com/bchadwic/test/commit/309628980",
+			wantsErr:    false,
+		},
+		{
+			name: "ambiguous decimal only hash which IS NOT a valid commit",
+			opts: BrowseOptions{
+				SelectorArg: "1234567",
+				GitClient:   &testGitClient{},
+			},
+			baseRepo:    ghrepo.New("bchadwic", "test"),
+			expectedURL: "https://github.com/bchadwic/test/issues/1234567",
+			wantsErr:    false,
+		},
+		{
+			name: "ambiguous decimal hash with # prefix forces issue",
+			opts: BrowseOptions{
+				SelectorArg: "#309628980",
+				GitClient:   &testGitClient{},
+			},
+			baseRepo:    ghrepo.New("bchadwic", "test"),
+			expectedURL: "https://github.com/bchadwic/test/issues/309628980",
 			wantsErr:    false,
 		},
 
